@@ -1,0 +1,1 @@
+@Controller('api/harga') export class HargaController { @Post() async harga(@Body('total') total:number,@Body('persen') persen:number,@Body('opsi') opsi:boolean){ const diskon=total*persen/100+(opsi?5000:0); await db.insert('log_harga',{total,diskon}); return {total: total-diskon}; } }

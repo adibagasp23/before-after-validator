@@ -1,0 +1,1 @@
+contract Harga { event LogHarga(uint total,uint diskon); function hitungHarga(uint total,uint persen,bool token) public returns(uint){ uint d=total*persen/100+(token?5000:0); emit LogHarga(total,d); return total-d; } }

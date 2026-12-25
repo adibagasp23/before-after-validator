@@ -1,0 +1,1 @@
+export function Harga({total,persen,opsi}:{total:number,persen:number,opsi:boolean}){ const diskon=total*persen/100+(opsi?5000:0); db.insert('log_harga',{total,diskon}); return <div>{total-diskon}</div>; }

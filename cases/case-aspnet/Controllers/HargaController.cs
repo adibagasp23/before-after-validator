@@ -1,0 +1,1 @@
+[ApiController] [Route("api/harga")] class HargaController { [HttpPost] int Harga(int total,int persen,bool opsi){ int d=total*persen/100+(opsi?5000:0); Db.Insert("log_harga",total,d); return total-d; } }

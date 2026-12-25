@@ -1,0 +1,1 @@
+export async function POST(request: Request){ const {total,persen,opsi}=await request.json(); const diskon=total*persen/100+(opsi?5000:0); await db.insert('log_harga',{total,diskon}); return Response.json({total: total-diskon}); }

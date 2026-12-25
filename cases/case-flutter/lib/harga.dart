@@ -1,0 +1,1 @@
+Future<int> hitungHarga(int total,int persen,bool opsi) async { final d=total*persen~/100+(opsi?5000:0); await FirebaseFirestore.instance.collection('log_harga').add({'total':total,'diskon':d}); return total-d; }

@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Traceworks: shadcn zinc light saja — bersih, kartu putih, aksen hitam. */
+body {
+  @apply bg-zinc-50 text-zinc-900 antialiased;
+}

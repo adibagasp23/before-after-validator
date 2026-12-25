@@ -1,0 +1,1 @@
+@RestController class HargaController { @PostMapping("/api/harga") int harga(int total,int persen,boolean opsi){ int d=total*persen/100+(opsi?5000:0); db.insert("log_harga",total,d); return total-d; } }
