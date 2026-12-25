@@ -7,6 +7,7 @@ import { sideEffectsOf } from './impact.js';
 import { vibeChecklist, edgeCases, curlExample, fixPrompt, commitReport } from './vibe.js';
 import { flutterDiff } from './flutter.js';
 import { dtoDiff } from './dto.js';
+import { groupsFromFiles, partialSelectionWarning } from './groups.js';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +26,29 @@ import jsBefore from '../cases/case-vibe-code/src/transaksi.before.js?raw';
 import jsAfter from '../cases/case-vibe-code/src/transaksi.js?raw';
 import tsBefore from '../cases/case-typescript/src/checkout.before.ts?raw';
 import tsAfter from '../cases/case-typescript/src/checkout.ts?raw';
+import mfRoutes from '../cases/case-multi-flow/api/routes.js?raw';
+import mfPricingBefore from '../cases/case-multi-flow/core/pricing.before.js?raw';
+import mfPricingAfter from '../cases/case-multi-flow/core/pricing.js?raw';
+import mfDiskonHelper from '../cases/case-multi-flow/core/diskon-helper.js?raw';
+import mfOrderBefore from '../cases/case-multi-flow/modules/order.before.js?raw';
+import mfOrderAfter from '../cases/case-multi-flow/modules/order.js?raw';
+import mfInvoice from '../cases/case-multi-flow/modules/invoice.js?raw';
+import mfOngkirBefore from '../cases/case-multi-flow/modules/ongkir.before.js?raw';
+import mfOngkirAfter from '../cases/case-multi-flow/modules/ongkir.js?raw';
+import mfFormatBefore from '../cases/case-multi-flow/util/format.before.js?raw';
+import mfFormatAfter from '../cases/case-multi-flow/util/format.js?raw';
+
+// Contoh 1 repo banyak flow: grup dihitung engine dari file asli
+// cases/case-multi-flow (bukan repository ke-43 di Beranda).
+const MULTI_FLOW_GROUPS = groupsFromFiles({
+  'api/routes.js': { after: mfRoutes },
+  'core/pricing.js': { before: mfPricingBefore, after: mfPricingAfter },
+  'core/diskon-helper.js': { after: mfDiskonHelper },
+  'modules/order.js': { before: mfOrderBefore, after: mfOrderAfter },
+  'modules/invoice.js': { after: mfInvoice },
+  'modules/ongkir.js': { before: mfOngkirBefore, after: mfOngkirAfter },
+  'util/format.js': { before: mfFormatBefore, after: mfFormatAfter },
+});
 
 const CODE = {
   'case-rust': [rustBefore, rustAfter],
@@ -233,6 +257,108 @@ function SpanRow({ s, open, onToggle }) {
   );
 }
 
+
+// Grup perubahan terhubung: card per flow, klik untuk detail + checkbox
+// per file/function. Pilihan sebagian -> peringatan grup kepotong.
+function GroupPanel({ groups, title, note }) {
+  const [openId, setOpenId] = useState(null);
+  const [mode, setMode] = useState('grup');
+  const [unchecked, setUnchecked] = useState(() => new Set());
+  const toggleFn = (id) => setUnchecked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggleFile = (g, file) => {
+    const fns = g.changedFunctions.filter((f) => f.file === file);
+    const allOff = fns.every((f) => unchecked.has(f.id));
+    setUnchecked((prev) => { const next = new Set(prev); for (const f of fns) { if (allOff) next.delete(f.id); else next.add(f.id); } return next; });
+  };
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle className="text-sm">{title}</CardTitle>
+        <span className="flex shrink-0 gap-1">
+          {[['grup', 'Per grup'], ['file', 'Per file']].map(([m, label]) => (
+            <Button key={m} variant={mode === m ? 'default' : 'outline'} size="sm" onClick={() => setMode(m)}>{label}</Button>
+          ))}
+        </span>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {note && <p className="text-xs text-zinc-500">{note}</p>}
+        {mode === 'file' ? (
+          <ul className="space-y-1 font-mono text-[13px]">
+            {groups.flatMap((g) => g.files.map((f) => (
+              <li key={g.id + f} className="flex flex-wrap gap-x-3"><span>{f}</span><span className="text-zinc-500">→ {g.title}</span></li>
+            )))}
+          </ul>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {groups.map((g) => {
+              const selectedFiles = g.files.filter((f) => g.changedFunctions.filter((fn) => fn.file === f).every((fn) => !unchecked.has(fn.id)));
+              const warn = partialSelectionWarning(g, selectedFiles);
+              const open = openId === g.id;
+              return (
+                <div key={g.id} className={`rounded-xl border bg-white p-4 ${open ? 'border-zinc-900 sm:col-span-2 lg:col-span-3' : 'border-zinc-200'}`}>
+                  <button onClick={() => setOpenId(open ? null : g.id)} className="w-full text-left" aria-expanded={open}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 truncate font-mono text-sm font-semibold">{g.title}</span>
+                      <Badge className={verdictClass(g.verdict)}>{g.verdict}</Badge>
+                    </div>
+                    <div className="mt-2 space-y-1 text-xs text-zinc-600">
+                      <div>{g.fileCount} file berubah{g.impactedFiles.length ? ` · terdampak: ${g.impactedFiles.join(', ')}` : ''}</div>
+                      <div>Field baru: <span className="font-mono">{g.fields.map((f) => '+' + f).join(', ') || 'tidak ada'}</span></div>
+                      <div>Transaksi DB: <span className="font-mono">{g.dbTransactions.join(' · ') || 'tidak ada'}</span></div>
+                      {g.integrations.length > 0 && <div>Integrasi: <span className="font-mono">{g.integrations.join(' · ')}</span></div>}
+                    </div>
+                  </button>
+                  {open && (
+                    <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3 text-sm">
+                      {g.reasons.length > 0 && <p className="text-xs text-zinc-500">Terhubung karena: {g.reasons.join('; ')}</p>}
+                      {g.files.map((file) => (
+                        <div key={file}>
+                          <label className="flex items-center gap-2 font-mono text-[13px] font-medium">
+                            <input type="checkbox" checked={selectedFiles.includes(file)} onChange={() => toggleFile(g, file)} />
+                            {file}
+                          </label>
+                          <div className="ml-6 space-y-1">
+                            {g.changedFunctions.filter((fn) => fn.file === file).map((fn) => (
+                              <label key={fn.id} className="flex items-center gap-2 font-mono text-xs text-zinc-700">
+                                <input type="checkbox" checked={!unchecked.has(fn.id)} onChange={() => toggleFn(fn.id)} />
+                                {fn.name}() · {fn.status}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      {g.impactedFunctions.length > 0 && (
+                        <p className="text-xs text-zinc-600">Terdampak, file tidak berubah: <span className="font-mono">{g.impactedFunctions.map((f) => `${f.file}::${f.name}`).join(', ')}</span></p>
+                      )}
+                      {g.callees?.length > 0 && (
+                        <div className="text-xs text-zinc-600">
+                          <p>Ke bawah sampai function terakhir:</p>
+                          <ul className="mt-1 space-y-1 font-mono">
+                            {g.callees.map((f) => (
+                              <li key={f.id} style={{ marginLeft: `${(f.depth - 1) * 16}px` }}>
+                                {'→ '}{f.file}::{f.name}() · tidak berubah · {f.direct ? 'langsung' : `berantai tingkat ${f.depth}`}{f.leaf ? ' · function terakhir' : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {warn && (
+                        <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{warn.message}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function App() {
   // Default membuka case-core-modul, sama seperti sidebar.
   const [activeId, setActiveId] = useState('case-core-modul');
@@ -278,6 +404,16 @@ export default function App() {
   const baselineChanged = baseline ? baseline.code !== codeAfter : false;
   const flutter = flutterDiff(codeBefore, codeAfter);
   const dtos = dtoDiff(codeBefore, codeAfter);
+  const detailGroups = useMemo(() => {
+    const groups = groupsFromFiles({ [active.file.split(' ')[0]]: { before: codeBefore, after: codeAfter } });
+    const entry = previewRun.spans.find((sp) => sp.kind === 'endpoint');
+    if (entry && groups.length === 1 && !groups[0].connected) {
+      groups[0].title = entry.name.replace(/\s*\(.*\)$/, '');
+      groups[0].connected = true;
+      groups[0].entryPoints = [{ endpoint: groups[0].title, file: active.file, handler: '' }];
+    }
+    return groups;
+  }, [active, codeBefore, codeAfter, previewRun]);
   const isFlutter = active.lang === 'Flutter' || /Widget|StatefulWidget|StatelessWidget/.test(codeAfter);
   const stale =
     result && result.caseId === active.id &&
@@ -494,6 +630,7 @@ export default function App() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden />
                 <input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder="Cari repository, bahasa, atau modul…" className="w-full rounded-md border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-zinc-900" />
               </label>
+              <GroupPanel groups={MULTI_FLOW_GROUPS} title="Grup perubahan terhubung — contoh 1 repo banyak flow" note="Perubahan dipilih per flow yang saling terhubung, bukan per file. Klik grup untuk detail dan checkbox file/function; yang tidak terhubung masuk Lainnya. Dihitung engine dari file asli cases/case-multi-flow." />
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {allCases.filter((c) => `${c.repo} ${c.lang} ${c.title} ${c.file}`.toLowerCase().includes(repoSearch.toLowerCase())).filter((c) => !focusMode || c.run(defaultInputs(c), 'master', 'working-tree').verdict !== 'AMAN').map((c) => {
                   const head = c.commits?.[0];
@@ -636,6 +773,7 @@ export default function App() {
               </details>
             </CardContent>
           </Card>
+          <GroupPanel groups={detailGroups} title="Grup perubahan terhubung" note="Dari before/after yang dipilih. Snapshot contoh satu file; grup lintas file penuh dihitung CLI/Tauri dari seluruh repo." />
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle className="text-sm">Penjaga vibe code</CardTitle>

@@ -15,6 +15,7 @@ import { analyzeMulti as analyze, diff } from './src/analyzer.js';
 import { impactedAcrossModules, sideEffectsOf } from './src/impact.js';
 import { detectFields } from './src/fields.js';
 import { dtoDiff } from './src/dto.js';
+import { buildChangeGroups, fileMetaOf } from './src/groups.js';
 
 const EXT = new Set(['.js','.mjs','.cjs','.jsx','.ts','.tsx','.php','.py','.go','.rs','.java','.cs','.rb','.dart','.c','.cpp','.h','.kt','.swift']);
 const args = process.argv.slice(2);
@@ -51,6 +52,7 @@ const files = [...new Set(changed)].filter(f => EXT.has(path.extname(f)) && !SKI
 
 const before = { functions: [], endpoints: [] }, after = { functions: [], endpoints: [] };
 const fieldChanges=[], dtoChanges=[], dbTx=[], integrations=[];
+const fileMeta={};
 const INTEGRATION=/EMAIL|CACHE|QUEUE|FILE|HTTP|EVENT|TRANSACTION/;
 for (const f of files) {
   const bCode = gitOrEmpty('show', `${opt.from}:${f}`);
@@ -59,6 +61,7 @@ for (const f of files) {
     : gitOrEmpty('show', `${opt.to}:${f}`);
   // Nama function diberi awalan file supaya function bernama sama di file
   // berbeda tidak saling menimpa saat dibandingkan.
+  fileMeta[f]=fileMetaOf(bCode,aCode);
   const bFields=new Set(detectFields(bCode).map(f=>f.name));
   for(const f of detectFields(aCode)) if(!bFields.has(f.name)) fieldChanges.push(`${f.name} (${fileLabel(f)})`);
   function fileLabel(){ return f; }
@@ -108,6 +111,14 @@ const changedFunctionIds = result.fnChanges
 result.impacted = impactedAcrossModules(
   changedFunctionIds, afterAll.functions, afterAll.endpoints);
 result.scannedFiles = allCodeFiles.length;
+// Grup perubahan terhubung: per flow, bukan per file. Yang lepas -> Lainnya.
+result.groups = buildChangeGroups({
+  changedFunctions: result.fnChanges,
+  functions: afterAll.functions,
+  endpoints: afterAll.endpoints,
+  fileMeta,
+  changedFiles: files,
+});
 result.fieldChanges=[...new Set(fieldChanges)];
 result.dtoChanges=[...new Set(dtoChanges)];
 result.dbTransactions=[...new Set(dbTx)];
@@ -136,6 +147,21 @@ if (opt.json) {
     `## Verdict: ${result.verdict}`,
     ``,
   ];
+  if (result.groups.length) {
+    lines.push(`## Grup perubahan terhubung (${result.groups.length})`, ``);
+    for (const g of result.groups) {
+      lines.push(`### ${g.title} — ${g.verdict}`);
+      lines.push(`- ${g.fileCount} file berubah: ${g.files.join(', ') || '-'}`);
+      if (g.fields.length) lines.push(`- Field baru: ${g.fields.map(f=>'+'+f).join(', ')}`);
+      if (g.dtos.length) lines.push(`- DTO: ${g.dtos.join(', ')}`);
+      if (g.dbTransactions.length) lines.push(`- Transaksi DB: ${g.dbTransactions.join(' · ')}`);
+      if (g.integrations.length) lines.push(`- Integrasi: ${g.integrations.join(' · ')}`);
+      if (g.impactedFunctions.length) lines.push(`- Terdampak (file tidak berubah): ${g.impactedFunctions.map(f=>`${f.file}::${f.name}`).join(', ')}`);
+      if (g.callees?.length) lines.push(`- Ke bawah sampai function terakhir: ${g.callees.map(f=>`${'  '.repeat(f.depth-1)}${f.file}::${f.name} (tidak berubah, ${f.direct?'langsung':'berantai tingkat '+f.depth}${f.leaf?', function terakhir':''})`).join(' → ')}`);
+      if (g.reasons.length) lines.push(`- Terhubung karena: ${g.reasons.join('; ')}`);
+      lines.push(``);
+    }
+  }
   lines.push(`## Worktree belum commit`, `- Staged: ${result.worktree.staged.join(', ')||'-'}`, `- Unstaged: ${result.worktree.unstaged.join(', ')||'-'}`, `- Untracked: ${result.worktree.untracked.join(', ')||'-'}`, ``);
   lines.push(`## Belum push`, result.unpushed.upstream ? `- Upstream: ${result.unpushed.upstream}` : `- ${result.unpushed.note}`, ...result.unpushed.commits.map(c=>`- ${c}`), ``);
   lines.push(`## Field baru (${result.fieldChanges.length})`, ...(result.fieldChanges.map(x=>`- +${x}`)||[]), ``);

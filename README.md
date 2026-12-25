@@ -44,6 +44,22 @@ modul" walaupun file modul itu tidak ikut berubah — termasuk pemanggil
 berantai (pemanggil dari pemanggil) dan endpoint yang akhirnya memakai
 function itu. node_modules, dist, build, vendor, target dilewati.
 
+## Grup perubahan terhubung
+Dalam 1 repo bisa banyak perubahan dari file mana pun. Perubahan tidak
+dipilih per file, tapi dikelompokkan per flow yang saling terhubung
+(`src/groups.js`, deterministik): function berubah + pemanggil + yang
+dipanggil + endpoint/command pintu masuk + DTO yang sama + tabel DB /
+target integrasi yang sama. Yang tidak terhubung ke flow mana pun masuk
+grup "Lainnya". Laporan CLI dan `--json` menyertakan `groups` (judul
+pintu masuk, file, field baru, transaksi DB, integrasi, verdict per grup).
+Di UI: pilih before/after -> card grup -> klik grup untuk detail dan
+checkbox per file/function; pilihan sebagian memberi peringatan grup
+kepotong. Penelusuran ke bawah mengikuti function yang dipanggil sampai
+function terakhir (daun), termasuk helper yang tidak berubah berantai;
+tiap callee di laporan/`--json` membawa `depth`, `direct`, `via`, `leaf`,
+dan status `tidak berubah` (aman siklus). Contoh multi-flow: `cases/case-multi-flow` (POST /api/invoice,
+POST /api/ongkir, Lainnya).
+
 ## Compare antar branch
 node cli.mjs /path/proyek --branch main              # main vs working tree aktif
 node cli.mjs /path/proyek --branch main --to feature  # antar branch
