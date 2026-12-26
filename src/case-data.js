@@ -70,8 +70,8 @@ function defineCase(def) {
       const a = def.snapshot(aStage, vals);
       const spans = def.spanDefs.map((d) => ({
         ...d,
-        before: b.sides[d.name] || absent(),
-        after: a.sides[d.name] || absent(),
+        before: b.sides[d.sideKey || d.name] || absent(),
+        after: a.sides[d.sideKey || d.name] || absent(),
       }));
 
       const from = STAGE_ORDER[bStage];
@@ -708,14 +708,21 @@ export const CASES = [
       { name: 'persen', type: 'number', def: 15 },
       { name: 'kodePromo', type: 'text', def: 'HEMAT', since: 'develop' },
     ],
+    // 12 span seperti sidebar: subtree core muncul di bawah tiap pemanggil
+    // langsung (order & promo sejajar), bukan satu rantai saja.
     spanDefs: [
-      { name: 'POST /api/invoice (api.js)', kind: 'endpoint', depth: 0, start: 0, width: 100 },
-      { name: 'modules/invoice.js::buatInvoice', kind: 'function', depth: 1, start: 6, width: 88 },
-      { name: 'modules/order.js::buatOrder', kind: 'function', depth: 2, start: 14, width: 72 },
-      { name: 'modules/promo.js::buatPromo', kind: 'function', depth: 2, start: 14, width: 72 },
-      { name: 'core/pricing.js::hitungDiskon', kind: 'function', depth: 3, start: 24, width: 52 },
-      { name: "db.insert('log_diskon')", kind: 'log', depth: 4, start: 58, width: 34 },
-      { name: "db.delete('kupon')", kind: 'log', depth: 4, start: 76, width: 20 },
+      { name: 'POST /api/invoice (api.js)', kind: 'endpoint', depth: 0, start: 0, width: 100, relation: 'berantai', status: 'TERDAMPAK' },
+      { name: 'modules/invoice.js::buatInvoice', kind: 'function', depth: 1, start: 3, width: 94, relation: 'berantai', status: 'TERDAMPAK' },
+      { name: 'modules/order.js::buatOrder', kind: 'function', depth: 2, start: 6, width: 44, relation: 'langsung', status: 'TERDAMPAK' },
+      { name: 'core/pricing.js::hitungDiskon', kind: 'function', depth: 3, start: 9, width: 38, status: 'BERUBAH' },
+      { name: 'INSERT log_diskon', sideKey: "db.insert('log_diskon')", kind: 'db', depth: 4, start: 24, width: 16, status: 'BARU' },
+      { name: 'DELETE kupon', sideKey: "db.delete('kupon')", kind: 'db', depth: 4, start: 38, width: 10, status: 'BARU' },
+      { name: 'return', sideKey: 'return-order', kind: 'return', depth: 3, start: 44, width: 6, status: 'BERUBAH' },
+      { name: 'modules/promo.js::buatPromo', kind: 'function', depth: 2, start: 52, width: 45, relation: 'langsung', status: 'TERDAMPAK' },
+      { name: 'core/pricing.js::hitungDiskon', kind: 'function', depth: 3, start: 55, width: 42, status: 'BERUBAH' },
+      { name: 'INSERT log_diskon', sideKey: "db.insert('log_diskon')", kind: 'db', depth: 4, start: 72, width: 15, status: 'BARU' },
+      { name: 'DELETE kupon', sideKey: "db.delete('kupon')", kind: 'db', depth: 4, start: 86, width: 9, status: 'BARU' },
+      { name: 'return', sideKey: 'return-promo', kind: 'return', depth: 3, start: 93, width: 6, status: 'BERUBAH' },
     ],
     changes: [
       {
@@ -771,6 +778,8 @@ export const CASES = [
             : 'pemanggil langsung core — setara/sejajar dengan buatOrder',
           'fn.return': diskon,
         }),
+        'return-order': side({ 'fn.return': hasil, 'dampak': coreBaru ? 'total sama, kodePromo belum diteruskan' : 'total awal' }),
+        'return-promo': side({ 'fn.return': diskon, 'dampak': coreBaru ? 'diskon sama, kodePromo belum diteruskan' : 'diskon awal' }),
         'core/pricing.js::hitungDiskon': side({
           'fn.params': coreBaru
             ? `total=${total}, persen=${persen}, kodePromo=undefined (input diminta ${kodePromo})`

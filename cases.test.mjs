@@ -84,3 +84,16 @@ test('core: pemanggil lintas modul yang tidak berubah tetap terdampak', () => {
   const log = r.spans.find((s) => s.name.includes('log_diskon'));
   assert.match(log.after.logs[0], /INSERT log_diskon total=200000/);
 });
+
+test('core-modul: trace 12 span, subtree core di bawah order + promo sejajar', () => {
+  const r = run('case-core-modul');
+  assert.equal(r.spans.length, 12);
+  assert.equal(r.spans.filter((s) => s.name.endsWith('hitungDiskon')).length, 2);
+  assert.equal(r.spans.filter((s) => s.name === 'INSERT log_diskon' && s.status === 'BARU').length, 2);
+  assert.equal(r.spans.filter((s) => s.name === 'DELETE kupon' && s.status === 'BARU').length, 2);
+  const order = r.spans.find((s) => s.name.includes('buatOrder'));
+  const promo = r.spans.find((s) => s.name.includes('buatPromo'));
+  assert.equal(order.depth, promo.depth);
+  assert.equal(order.relation, 'langsung');
+  assert.equal(r.spans[0].relation, 'berantai');
+});

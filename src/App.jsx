@@ -226,35 +226,98 @@ function SideDetail({ label, data }) {
   );
 }
 
+// Trace waterfall ala OpenTelemetry, sama seperti sidebar Space:
+// dot + badge SERVER/INTERNAL/CLIENT, nama, badge langsung/berantai,
+// badge TERDAMPAK/BERUBAH/BARU, bar berwarna berlabel di grid persen.
+const otelKind = (s) =>
+  s.kind === 'endpoint' ? 'SERVER'
+    : ['db', 'log', 'mail'].includes(s.kind) ? 'CLIENT'
+      : 'INTERNAL';
+const spanAbsent = (sideData) =>
+  sideData?.attrs?.['span.status'] === 'tidak ada di branch ini';
+function spanStatus(s) {
+  if (s.status) return s.status;
+  const bAbsent = spanAbsent(s.before); const aAbsent = spanAbsent(s.after);
+  if (bAbsent && !aAbsent) return 'BARU';
+  if (!bAbsent && aAbsent) return 'HILANG';
+  const same = JSON.stringify(s.before) === JSON.stringify(s.after);
+  if (same) return null;
+  const dampak = `${s.before?.attrs?.dampak || ''} ${s.after?.attrs?.dampak || ''}`;
+  if (/terdampak|pemanggil/i.test(dampak) && s.before?.attrs?.['fn.params'] === s.after?.attrs?.['fn.params']) return 'TERDAMPAK';
+  return 'BERUBAH';
+}
+function spanRelation(s) {
+  if (s.relation) return s.relation;
+  const dampak = `${s.before?.attrs?.dampak || ''} ${s.after?.attrs?.dampak || ''}`;
+  if (/langsung/i.test(dampak)) return 'langsung';
+  if (/berantai/i.test(dampak)) return 'berantai';
+  return null;
+}
+const statusBadgeClass = (st) =>
+  st === 'BARU' ? 'border-green-300 bg-green-50 text-green-700'
+    : st === 'HILANG' ? 'border-red-300 bg-red-50 text-red-700'
+      : 'border-amber-300 bg-amber-50 text-amber-800';
 function SpanRow({ s, open, onToggle }) {
+  const otel = otelKind(s);
+  const status = spanStatus(s);
+  const relation = spanRelation(s);
+  const isInsert = /insert|create/i.test(s.name);
+  const isDelete = /delete|destroy/i.test(s.name);
+  const dotClass = otel === 'CLIENT'
+    ? (isDelete ? 'bg-red-600' : isInsert ? 'bg-green-600' : 'bg-blue-600')
+    : 'bg-zinc-800';
+  const kindBadgeClass = otel === 'SERVER'
+    ? 'border-zinc-900 bg-zinc-900 text-white'
+    : otel === 'CLIENT'
+      ? 'border-blue-300 bg-blue-50 text-blue-700'
+      : 'border-zinc-300 bg-zinc-100 text-zinc-700';
+  const barClass = otel === 'SERVER' ? 'bg-zinc-900'
+    : otel === 'CLIENT'
+      ? (isDelete ? 'bg-red-600' : isInsert ? 'bg-green-600' : 'bg-blue-600')
+      : 'bg-zinc-700';
+  const barRing = status === 'BARU' ? 'ring-2 ring-green-500'
+    : status === 'HILANG' ? 'ring-2 ring-red-500'
+      : status ? 'ring-2 ring-amber-500' : '';
   return (
     <div className="border-b border-zinc-100 last:border-b-0">
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-3 px-3 py-2 text-left hover:bg-zinc-50 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"
+        className="grid w-full grid-cols-[minmax(430px,1.15fr)_minmax(360px,1fr)] items-center gap-3 px-3 py-2 text-left hover:bg-zinc-50"
       >
         <span
-          className="flex min-w-0 items-center gap-1.5 text-sm"
-          style={{ paddingLeft: `${s.depth * 18}px` }}
+          className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm"
+          style={{ paddingLeft: `${s.depth * 22}px` }}
         >
           <ChevronRight
-            className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-90' : ''}`}
+            className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${open ? 'rotate-90' : ''}`}
             aria-hidden
           />
-          <span className="truncate font-mono text-[13px] text-zinc-900">{s.name}</span>
-          <span className="hidden shrink-0 text-[11px] uppercase tracking-wide text-zinc-400 md:inline">{s.kind}</span>
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
+          <span className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide ${kindBadgeClass}`}>{otel}</span>
+          <span title={s.name} className="min-w-0 break-all font-mono text-[13px] leading-snug text-zinc-900">{s.name}</span>
+          {relation && (
+            <span className="shrink-0 rounded-full border border-zinc-300 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-700">{relation}</span>
+          )}
+          {status && (
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide ${statusBadgeClass(status)}`}>{status}</span>
+          )}
         </span>
-        <span className="relative block h-3.5">
+        <span className="relative block h-6 overflow-hidden rounded-md bg-zinc-100">
+          {[25, 50, 75].map((x) => (
+            <span key={x} className="absolute top-0 h-full w-px bg-zinc-200" style={{ left: `${x}%` }} aria-hidden />
+          ))}
           <span
-            className="absolute top-0 h-3.5 rounded-sm bg-zinc-900"
-            style={{ left: `${s.start}%`, width: `${Math.max(s.width, 2)}%` }}
-          />
+            className={`absolute top-0 flex h-6 items-center overflow-hidden rounded-md px-2 font-mono text-[11px] font-bold tracking-wide text-white ${barClass} ${barRing}`}
+            style={{ left: `${s.start}%`, width: `${Math.max(s.width, 4)}%` }}
+          >
+            {otel}
+          </span>
         </span>
       </button>
       {open && (
-        <div className="overflow-x-auto border-t border-zinc-100 bg-white">
-          <div className="grid min-w-[640px] grid-cols-2 divide-x divide-zinc-200">
+        <div className="border-t border-zinc-100 bg-white">
+          <div className="grid grid-cols-2 divide-x divide-zinc-200">
             <SideDetail label="Before" data={s.before} />
             <SideDetail label="After" data={s.after} />
           </div>
@@ -964,9 +1027,17 @@ export default function App() {
                   <Badge className={verdictClass(result.data.verdict)}>{result.data.verdict}</Badge>
                 </CardHeader>
                 <CardContent className="p-0">
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-3 border-b border-zinc-200 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+                  <div className="overflow-x-auto">
+                  <div className="min-w-[860px]">
+                  <div className="grid grid-cols-[minmax(430px,1.15fr)_minmax(360px,1fr)] gap-3 border-b border-zinc-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     <span>Span</span>
-                    <span>Waterfall (relatif)</span>
+                    <span className="relative block font-mono normal-case tracking-normal">
+                      <span>mulai</span>
+                      <span className="absolute" style={{ left: '25%' }}>25%</span>
+                      <span className="absolute" style={{ left: '50%' }}>50%</span>
+                      <span className="absolute" style={{ left: '75%' }}>75%</span>
+                      <span className="absolute right-0">selesai</span>
+                    </span>
                   </div>
                   {result.data.spans.map((s, i) => (
                     <SpanRow
@@ -982,9 +1053,13 @@ export default function App() {
                       }
                     />
                   ))}
+                  </div>
+                  </div>
                   <p className="px-3 py-2 text-xs text-zinc-500">
-                    Klik span untuk attributes &amp; log BEFORE | AFTER. Bar hitam menunjukkan
-                    posisi/urutan relatif antar-span, bukan waktu eksekusi terukur.
+                    {result.data.spans.length} span · bar = cakupan dan urutan span, bukan durasi ·
+                    pemanggil setara sejajar di depth yang sama · langsung = memanggil function
+                    yang berubah, berantai = terdampak lewat pemanggil lain. Klik span untuk
+                    attributes &amp; log BEFORE | AFTER.
                   </p>
                 </CardContent>
               </Card>
