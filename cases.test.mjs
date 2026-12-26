@@ -67,10 +67,10 @@ test('typescript: pajak 11%, field total hilang, BREAKING', () => {
 });
 
 test('core: pemanggil lintas modul yang tidak berubah tetap terdampak', () => {
-  const r = run('case-core-modul'); // total 200000, persen 15
+  const r = run('case-core-modul'); // total 200000, persen 10
   assert.equal(r.verdict, 'REVIEW');
-  assert.deepEqual(r.response.before, { total: 170000 });
-  assert.equal(r.response.after.total, 170000);
+  assert.deepEqual(r.response.before, { total: 180000 });
+  assert.equal(r.response.after.total, 180000);
   assert.match(r.response.after.kodePromo, /belum diteruskan modules\/order\.js::buatOrder/);
   const names = r.spans.map((s) => s.name);
   assert.ok(names.includes('modules/order.js::buatOrder'));

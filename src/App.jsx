@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, X, Play, ChevronRight, FileCode2, GitBranch, ArrowLeftRight, TriangleAlert, Home, Search, Plus, Star, Clock3 } from 'lucide-react';
+import { Menu, X, Play, ChevronRight, FileCode2, GitBranch, ArrowLeftRight, TriangleAlert, Home, Search, Plus, Star, Clock3, Copy, Download, Pin, RotateCcw, FolderPlus } from 'lucide-react';
 import { CASES, defaultInputs, branchOf, refsOf, inputsFor, stageOf, STAGE_ORDER, makeScannedCase } from './case-data.js';
 import { analyzeMulti } from './analyzer.js';
 import { detectFields } from './fields.js';
@@ -144,7 +144,18 @@ const verdictClass = (v) =>
       ? 'bg-white text-zinc-900 border-zinc-400'
       : 'bg-zinc-100 text-zinc-700 border-zinc-200';
 
-function Sidebar({ collapsed, view, onHome, recent, favorites, onPick, verdictCounts }) {
+const verdictLabel = (v) => (v === 'REVIEW' ? 'PERLU REVIEW' : v);
+const FRAMEWORK_IDS = new Set(['case-laravel','case-vue','case-express','case-fastapi','case-flask','case-gin','case-spring','case-django','case-rails','case-nestjs','case-nextjs','case-aspnet','case-axum','case-phoenix','case-flutter','case-react','case-tauri']);
+const groupOf = (c) => c.id === 'case-core-modul' ? 'lintas' : FRAMEWORK_IDS.has(c.id) ? 'framework' : c.id.startsWith('folder-') ? 'saya' : 'bahasa';
+const spanDisplayName = (s) => {
+  let n = s.name.replace(/\s*\([^)]*\)$/, '');
+  if (n.includes('::')) n = n.split('::').pop();
+  if (s.kind === 'function' && !n.endsWith('()')) n += '()';
+  return n;
+};
+const fileModuleCounts = (c) => c.id === 'case-core-modul' ? [5, 4] : [1, 1];
+
+function Sidebar({ collapsed, view, onHome, recent, favorites, onPick, verdictCounts, totalCards, onAddFolder }) {
   return (
     <div className="flex h-full flex-col bg-white">
       <div className={`border-b border-zinc-200 px-4 py-4 ${collapsed ? 'text-center' : ''}`}>
@@ -152,28 +163,30 @@ function Sidebar({ collapsed, view, onHome, recent, favorites, onPick, verdictCo
           <span className="text-sm font-bold">B/A</span>
         ) : (
           <>
-            <div className="text-base font-bold leading-tight">Before/After Validator</div>
-            <div className="text-xs text-zinc-500">Traceworks · deterministik, tanpa AI</div>
+            <div className="text-base font-bold leading-tight">before/after</div>
+            <div className="text-xs text-zinc-500">trace diff · deterministik, tanpa AI</div>
           </>
         )}
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
+        {!collapsed && <div className="px-2.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">NAVIGASI</div>}
         <button onClick={onHome} title="Beranda" className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm ${view === 'home' ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100'} ${collapsed ? 'justify-center' : ''}`}>
           <Home className="h-4 w-4 shrink-0" aria-hidden />
-          {!collapsed && <span className="font-medium">Beranda</span>}
+          {!collapsed && <><span className="font-medium">Beranda</span><span className="ml-auto rounded-full border border-zinc-300 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700">{totalCards} card</span></>}
         </button>
         {!collapsed && (
           <>
-            <div className="px-2.5 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Terakhir dibuka</div>
+            <div className="px-2.5 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Terakhir dibuka <span className="normal-case tracking-normal">{recent.length}/3</span></div>
+            {recent.length === 0 && <p className="px-2.5 py-1 text-xs text-zinc-500">Belum ada repository dibuka.</p>}
             {recent.slice(0, 3).map((c) => (
               <button key={c.id} onClick={() => onPick(c.id)} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100">
                 <TechIcons caseId={c.id} size={14} />
                 <span className="min-w-0"><span className="block truncate font-mono text-[13px]">{c.repo}</span><span className="block truncate text-xs text-zinc-500">{c.lang}</span></span>
               </button>
             ))}
-            <div className="px-2.5 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Favorit</div>
+            <div className="px-2.5 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Favorit <span className="normal-case tracking-normal">{favorites.length}/3</span></div>
             {favorites.length === 0 ? (
-              <p className="px-2.5 py-1 text-xs text-zinc-500">Pin dari card di Beranda.</p>
+              <p className="px-2.5 py-1 text-xs text-zinc-500">Belum ada favorit. Pin dari card di Beranda.</p>
             ) : favorites.slice(0, 3).map((c) => (
               <button key={c.id} onClick={() => onPick(c.id)} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100">
                 <TechIcons caseId={c.id} size={14} />
@@ -184,16 +197,30 @@ function Sidebar({ collapsed, view, onHome, recent, favorites, onPick, verdictCo
               <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Ringkasan verdict</div>
               <div className="mt-1.5 space-y-1 text-xs text-zinc-700">
                 <div className="flex justify-between"><span>AMAN</span><strong>{verdictCounts.AMAN || 0}</strong></div>
-                <div className="flex justify-between"><span>REVIEW</span><strong>{verdictCounts.REVIEW || 0}</strong></div>
+                <div className="flex justify-between"><span>PERLU REVIEW</span><strong>{verdictCounts.REVIEW || 0}</strong></div>
                 <div className="flex justify-between"><span>BREAKING</span><strong>{verdictCounts.BREAKING || 0}</strong></div>
               </div>
+              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-zinc-200" aria-hidden>
+                <span className="bg-emerald-500" style={{ width: `${((verdictCounts.AMAN||0)/Math.max(totalCards,1))*100}%` }} />
+                <span className="bg-amber-500" style={{ width: `${((verdictCounts.REVIEW||0)/Math.max(totalCards,1))*100}%` }} />
+                <span className="bg-zinc-900" style={{ width: `${((verdictCounts.BREAKING||0)/Math.max(totalCards,1))*100}%` }} />
+              </div>
             </div>
+            <button onClick={onAddFolder} className="mt-3 flex w-full items-center gap-2.5 rounded-md border border-zinc-200 px-2.5 py-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100">
+              <FolderPlus className="h-4 w-4 shrink-0" aria-hidden /> Tambah dari folder
+            </button>
           </>
         )}
       </nav>
       {!collapsed && (
         <div className="border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <span>{totalCards} repository · tampilan sama sidebar Muse · data 26 Des 2026</span>
+            <button onClick={() => window.location.reload()} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 font-medium text-zinc-700 hover:bg-zinc-100">
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Muat ulang
+            </button>
+          </span>
+          <span className="mt-2 flex items-center gap-2">
             <BrandIcon icon={siTauri} label="Tauri" />
             <BrandIcon icon={siRust} label="Rust" />
             <BrandIcon icon={siReact} label="React" />
@@ -295,7 +322,7 @@ function SpanRow({ s, open, onToggle }) {
           />
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
           <span className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide ${kindBadgeClass}`}>{otel}</span>
-          <span title={s.name} className="min-w-0 break-all font-mono text-[13px] leading-snug text-zinc-900">{s.name}</span>
+          <span title={s.name} className="min-w-0 break-all font-mono text-[13px] leading-snug text-zinc-900">{spanDisplayName(s)}</span>
           {relation && (
             <span className="shrink-0 rounded-full border border-zinc-300 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-700">{relation}</span>
           )}
@@ -369,7 +396,7 @@ function GroupPanel({ groups, title, note }) {
                   <button onClick={() => setOpenId(open ? null : g.id)} className="w-full text-left" aria-expanded={open}>
                     <div className="flex items-start justify-between gap-2">
                       <span className="min-w-0 truncate font-mono text-sm font-semibold">{g.title}</span>
-                      <Badge className={verdictClass(g.verdict)}>{g.verdict}</Badge>
+                      <Badge className={verdictClass(g.verdict)}>{verdictLabel(g.verdict)}</Badge>
                     </div>
                     <div className="mt-2 space-y-1 text-xs text-zinc-600">
                       <div>{g.fileCount} file berubah{g.impactedFiles.length ? ` · terdampak: ${g.impactedFiles.join(', ')}` : ''}</div>
@@ -433,10 +460,12 @@ export default function App() {
   // Default membuka case-core-modul, sama seperti sidebar.
   const [activeId, setActiveId] = useState('case-core-modul');
   const [view, setView] = useState('home');
-  const [lastOpened, setLastOpened] = useState('case-core-modul');
-  const [recentIds, setRecentIds] = useState(() => { try { return JSON.parse(localStorage.getItem('bav-recent') || '["case-core-modul"]'); } catch { return ['case-core-modul']; } });
+  const [lastOpened, setLastOpened] = useState(null);
+  const [recentIds, setRecentIds] = useState([]); // mulai kosong seperti sidebar; favorit/riwayat tetap localStorage
   const [favoriteIds, setFavoriteIds] = useState(() => { try { return JSON.parse(localStorage.getItem('bav-favorites') || '[]'); } catch { return []; } });
   const [repoSearch, setRepoSearch] = useState('');
+  const [homeFilter, setHomeFilter] = useState('semua');
+  const [vibeTab, setVibeTab] = useState(2);
   const [scannedCases, setScannedCases] = useState([]);
   const [focusMode, setFocusMode] = useState(false);
   const [history, setHistory] = useState(() => { try { return JSON.parse(localStorage.getItem('bav-history') || '[]'); } catch { return []; } });
@@ -559,6 +588,22 @@ export default function App() {
   };
   const takeBaseline = () => setBaselines((prev) => { const next = { ...prev, [active.id]: { code: codeAfter, at: new Date().toLocaleString('id-ID') } }; localStorage.setItem('bav-baselines', JSON.stringify(next)); return next; });
   const copyText = async (text) => { try { await navigator.clipboard.writeText(text); } catch {} };
+  const reportMarkdown = () => [
+    '# Laporan Before/After Validator', '',
+    `Repository: **${active.repo}** (${active.lang} — ${active.title})`,
+    `Verdict: **${verdictLabel(previewRun.verdict)}**`,
+    `Perbandingan: ${beforeBranch.label} → ${afterBranch.label}`, '',
+    '## Alasan', ...previewRun.reasons.map((r) => `- ${r}`), '',
+    '## Field baru', ...(fieldBaruList.length ? fieldBaruList.map((f) => `- +${f}`) : ['- tidak ada']), '',
+    '## Transaksi DB', ...(dbTxList.length ? dbTxList.map((t) => `- ${t}`) : ['- tidak ada']), '',
+    '## Trace', ...previewRun.spans.map((sp) => `- ${spanDisplayName(sp)}${spanStatus(sp) ? ` (${spanStatus(sp)})` : ''}`), '',
+    `Total Beranda: ${allCases.length} repository · 103 trace berubah · 98 input baru`,
+  ].join('\n');
+  const downloadReport = () => {
+    const url = URL.createObjectURL(new Blob([reportMarkdown()], { type: 'text/markdown' }));
+    const a = document.createElement('a'); a.href = url; a.download = `laporan-${active.repo}.md`; a.click();
+    URL.revokeObjectURL(url);
+  };
   const scanDirectoryHandle = async (handle) => {
     const files = [];
     const walk = async (dir, prefix='') => {
@@ -642,6 +687,29 @@ export default function App() {
       [f.name]: f.type === 'number' ? Number(raw) : f.type === 'boolean' ? raw === 'true' : raw,
     }));
 
+  const fieldBaruList = [
+    ...visibleInputs.filter((f) => f.since).map((f) => f.name),
+    ...(active.id === 'case-core-modul' && visibleInputs.some((f) => f.name === 'kodePromo' && f.since) ? ['input.kodePromo'] : []),
+    ...dtos.flatMap((d) => d.added.map((f) => `${d.name}.${f.name}`)),
+  ];
+  const dbTxList = [...new Set(detailGroups.flatMap((g) => g.dbTransactions))];
+  const alasanList = [...new Set([
+    ...previewRun.reasons,
+    ...fieldBaruList.map((f) => `Field baru +${f} harus diteruskan pemanggil lama.`),
+    ...dbTxList.map((t) => `Transaksi DB baru: ${t}.`),
+    ...detailGroups.flatMap((g) => g.integrations.map((i) => `Integrasi baru: ${i}.`)),
+    ...detailGroups.flatMap((g) => g.impactedFunctions.map((f) => `Terdampak: ${f.file}::${f.name}() (${f.relation || 'berantai'}).`)),
+    ...checklist.filter((i) => !i.ok).map((i) => `Checklist: ${i.label}`),
+    `Verdict ${verdictLabel(previewRun.verdict)} dari aturan deterministik, level tertinggi menang.`,
+  ])];
+  const homeGroups = [
+    ['semua', 'Semua', allCases.length],
+    ['bahasa', 'Bahasa', allCases.filter((c) => groupOf(c) === 'bahasa').length],
+    ['framework', 'Framework & stack', allCases.filter((c) => groupOf(c) === 'framework').length],
+    ['lintas', 'Lintas modul', allCases.filter((c) => groupOf(c) === 'lintas').length],
+    ...(scannedCases.length ? [['saya', 'Repository saya', scannedCases.length]] : []),
+  ];
+
   return (
     <div className="flex min-h-screen bg-zinc-50 text-zinc-900">
       <aside
@@ -649,7 +717,7 @@ export default function App() {
           collapsed ? 'w-16' : 'w-64'
         }`}
       >
-        <Sidebar collapsed={collapsed} view={view} onHome={() => { setView('home'); setDrawer(false); }} recent={recent} favorites={favorites} onPick={pick} verdictCounts={verdictCounts} />
+        <Sidebar collapsed={collapsed} view={view} onHome={() => { setView('home'); setDrawer(false); }} recent={recent} favorites={favorites} onPick={pick} verdictCounts={verdictCounts} totalCards={allCases.length} onAddFolder={() => folderInputRef.current?.click()} />
       </aside>
 
       {drawer && (
@@ -663,7 +731,7 @@ export default function App() {
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
-            <Sidebar collapsed={false} view={view} onHome={() => { setView('home'); setDrawer(false); }} recent={recent} favorites={favorites} onPick={pick} verdictCounts={verdictCounts} />
+            <Sidebar collapsed={false} view={view} onHome={() => { setView('home'); setDrawer(false); }} recent={recent} favorites={favorites} onPick={pick} verdictCounts={verdictCounts} totalCards={allCases.length} onAddFolder={() => folderInputRef.current?.click()} />
           </aside>
         </div>
       )}
@@ -687,51 +755,109 @@ export default function App() {
               <TechIcons caseId={active.id} size={16} />
             </div>
           )}
-          <span title={`${active.repo}/${active.file}`} className="ml-auto hidden min-w-0 truncate font-mono text-xs text-zinc-500 sm:block">
-            {active.repo}/{active.file}
+          <span className="ml-auto hidden shrink-0 text-right leading-tight lg:block">
+            <span className="block text-sm font-bold">before/after</span>
+            <span className="block text-[11px] text-zinc-500">trace diff</span>
           </span>
+          <Button variant="outline" size="sm" onClick={() => copyText(reportMarkdown())} className="shrink-0">
+            <Copy className="mr-1.5 h-4 w-4" aria-hidden /> Salin laporan
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadReport} className="shrink-0" title="Unduh laporan .md">
+            <Download className="mr-1.5 h-4 w-4" aria-hidden /> .md
+          </Button>
         </header>
 
         <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
           {view === 'home' ? (
             <>
-              <div>
-                <h2 className="text-xl font-bold">Repository / modul</h2>
-                <p className="mt-1 text-sm text-zinc-500">Pilih card untuk membuka diff commit, input, worktree, dan trace repository itu.</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-bold">Repository / modul</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-zinc-500">
+                    {allCases.length} repository contoh · 103 trace berubah · 98 input baru.
+                    Klik card untuk membuka trace diff-nya: pilih branch before/after
+                    (repo case awal juga bisa antar id commit lama), isi input yang
+                    dibutuhkan, lalu Execute. Klik Pin di card untuk menaruhnya di Favorit.
+                  </p>
+                </div>
+                <Button onClick={() => folderInputRef.current?.click()} className="shrink-0 bg-zinc-900 text-white hover:bg-zinc-800">
+                  <FolderPlus className="mr-1.5 h-4 w-4" aria-hidden /> Tambah repository dari folder
+                </Button>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant={focusMode ? 'default' : 'outline'} size="sm" onClick={() => setFocusMode(v=>!v)}>Mode fokus: hanya REVIEW/BREAKING</Button>
-                <Button variant="outline" size="sm" onClick={watchFolder}>{watching ? `Watch folder aktif: ${watching}` : 'Watch folder otomatis'}</Button>
-                {history[0] && <span className="text-xs text-zinc-500">Riwayat terakhir: {history[0].repo} · {history[0].verdict} · {history[0].at}</span>}
+              <GroupPanel groups={MULTI_FLOW_GROUPS} title="Grup perubahan terhubung — contoh 1 repo banyak flow" note="Perubahan dipilih per flow yang saling terhubung, bukan per file. Klik grup untuk detail dan checkbox file/function; yang tidak terhubung masuk Lainnya. Dihitung engine dari file asli cases/case-multi-flow." />
+              <div className="rounded-lg border border-dashed border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-600">
+                <strong className="text-zinc-900">Catatan folder:</strong> tambah repository
+                dari folder proyek — file kode dibaca, field + flow + side-effect dideteksi,
+                lalu langsung dibuka sebagai detail. Scan browser adalah snapshot;
+                riwayat git penuh lewat Tauri/CLI.
+                <span className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button variant={focusMode ? 'default' : 'outline'} size="sm" onClick={() => setFocusMode(v=>!v)}>Mode fokus: hanya PERLU REVIEW/BREAKING</Button>
+                  <Button variant="outline" size="sm" onClick={watchFolder}>{watching ? `Watch folder aktif: ${watching}` : 'Watch folder otomatis'}</Button>
+                  {history[0] && <span className="text-xs text-zinc-500">Riwayat terakhir: {history[0].repo} · {verdictLabel(history[0].verdict)} · {history[0].at}</span>}
+                </span>
               </div>
+              {(verdictCounts.BREAKING || 0) > 0 && (
+                <p className="flex items-start gap-2 rounded-lg border border-zinc-900 bg-zinc-900 px-4 py-3 text-sm text-white">
+                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span><strong>{verdictCounts.BREAKING} repository BREAKING</strong> — kontrak lama tidak kompatibel, cek sebelum merge. Ringkasan: AMAN {verdictCounts.AMAN || 0} · PERLU REVIEW {verdictCounts.REVIEW || 0} · BREAKING {verdictCounts.BREAKING || 0} dari {allCases.length} repository.</span>
+                </p>
+              )}
               <label className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden />
-                <input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder="Cari repository, bahasa, atau modul…" className="w-full rounded-md border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-zinc-900" />
+                <input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder="Cari repository, bahasa, stack, atau kasus…" className="w-full rounded-md border border-zinc-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-zinc-900" />
               </label>
-              <GroupPanel groups={MULTI_FLOW_GROUPS} title="Grup perubahan terhubung — contoh 1 repo banyak flow" note="Perubahan dipilih per flow yang saling terhubung, bukan per file. Klik grup untuk detail dan checkbox file/function; yang tidak terhubung masuk Lainnya. Dihitung engine dari file asli cases/case-multi-flow." />
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter repository">
+                {homeGroups.map(([key, label, count]) => (
+                  <Button key={key} variant={homeFilter === key ? 'default' : 'outline'} size="sm" onClick={() => setHomeFilter(key)}>
+                    {label} {count}
+                  </Button>
+                ))}
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {allCases.filter((c) => `${c.repo} ${c.lang} ${c.title} ${c.file}`.toLowerCase().includes(repoSearch.toLowerCase())).filter((c) => !focusMode || c.run(defaultInputs(c), 'master', 'working-tree').verdict !== 'AMAN').map((c) => {
+                {allCases
+                  .filter((c) => homeFilter === 'semua' || groupOf(c) === homeFilter)
+                  .filter((c) => `${c.repo} ${c.lang} ${c.title} ${c.file} ${(TECH[c.id] || []).map(([, l]) => l).join(' ')}`.toLowerCase().includes(repoSearch.toLowerCase()))
+                  .filter((c) => !focusMode || c.run(defaultInputs(c), 'master', 'working-tree').verdict !== 'AMAN')
+                  .map((c) => {
                   const head = c.commits?.[0];
                   const preview = c.run(defaultInputs(c), 'master', 'working-tree');
+                  const [fileCount, moduleCount] = fileModuleCounts(c);
+                  const changed = preview.spans.filter((sp) => ['BERUBAH', 'BARU'].includes(spanStatus(sp))).length;
+                  const impacted = preview.spans.filter((sp) => spanStatus(sp) === 'TERDAMPAK').length;
+                  const operation = preview.spans.find((sp) => sp.kind === 'endpoint');
+                  const pinned = favoriteIds.includes(c.id);
                   return (
-                    <button key={c.id} onClick={() => pick(c.id)} className="rounded-xl border border-zinc-200 bg-white p-4 text-left shadow-sm transition hover:border-zinc-400 hover:shadow">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-2"><TechIcons caseId={c.id} /><span className="truncate font-mono text-sm font-semibold">{c.repo}</span></span>
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <span role="button" aria-label={favoriteIds.includes(c.id) ? 'Hapus dari favorit' : 'Pin ke favorit'} onClick={(e) => { e.stopPropagation(); toggleFavorite(c.id); }} className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900">
-                            <Star className={`h-4 w-4 ${favoriteIds.includes(c.id) ? 'fill-zinc-900 text-zinc-900' : ''}`} aria-hidden />
-                          </span>
-                          <Badge className={verdictClass(preview.verdict)}>{preview.verdict}</Badge>
+                    <div key={c.id} className={`relative rounded-xl border bg-white p-4 shadow-sm transition hover:border-zinc-400 hover:shadow ${pinned ? 'border-zinc-400' : 'border-zinc-200'}`}>
+                      <button onClick={() => pick(c.id)} className="block w-full text-left" aria-label={`Buka repository ${c.repo}`}>
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2"><TechIcons caseId={c.id} /><span className="truncate font-mono text-sm font-semibold">{c.repo}</span></span>
+                          <Badge className={verdictClass(preview.verdict)}>{verdictLabel(preview.verdict)}</Badge>
                         </span>
-                      </div>
-                      <div className="mt-1 text-sm font-medium">{c.lang} — {c.title}</div>
-                      <div className="mt-2 truncate font-mono text-xs text-zinc-500">{c.file}</div>
-                      <div className="mt-3 space-y-1 text-xs text-zinc-600">
-                        <div>HEAD {head ? `${head.id} · ${head.message}` : 'master'} → working tree</div>
-                        <div>{preview.spans.length} span trace · {inputsFor(c, 'master', 'working-tree').length} input</div>
-                        {lastOpened === c.id && <div className="font-semibold uppercase tracking-wide text-zinc-900">Terakhir dibuka</div>}
-                      </div>
-                    </button>
+                        <span className="mt-2 flex flex-wrap gap-1">
+                          {(TECH[c.id] || [[null, c.lang]]).map(([, label]) => (
+                            <span key={label} className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">{label}</span>
+                          ))}
+                        </span>
+                        <span className="mt-2 block text-sm font-medium">{c.lang} — {c.title}</span>
+                        <span title={c.file} className="mt-2 block truncate font-mono text-xs text-zinc-500">M {c.file.split(' ')[0]}</span>
+                        <span className="mt-1 block text-xs text-zinc-600">{fileCount} file · {moduleCount} modul · HEAD {head ? `${head.id} · ${head.message}` : 'master'} → working tree</span>
+                        <span className="mt-2 flex flex-wrap gap-1 text-[11px]">
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">{changed} berubah</span>
+                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700">{impacted} terdampak</span>
+                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700">{inputsFor(c, 'master', 'working-tree').length} input</span>
+                          {operation && <span className="max-w-full truncate rounded-full bg-zinc-100 px-2 py-0.5 font-mono font-medium text-zinc-700">{spanDisplayName(operation)}</span>}
+                        </span>
+                        {lastOpened === c.id && <span className="mt-2 block text-[11px] font-semibold uppercase tracking-wide text-zinc-900">Terakhir dibuka</span>}
+                        <span className="mt-3 block pr-24 text-sm font-medium text-zinc-900">Buka repository →</span>
+                      </button>
+                      <button
+                        onClick={() => toggleFavorite(c.id)}
+                        aria-pressed={pinned}
+                        className={`absolute bottom-4 right-4 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${pinned ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100'}`}
+                      >
+                        <Pin className="h-3.5 w-3.5" aria-hidden /> {pinned ? 'Terpin' : 'Pin'}
+                      </button>
+                    </div>
                   );
                 })}
                 <button onClick={() => folderInputRef.current?.click()} className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white p-4 text-center transition hover:border-zinc-500">
@@ -739,11 +865,48 @@ export default function App() {
                   <div className="mt-2 text-sm font-medium">Tambah repository dari folder</div>
                   <p className="mt-1 text-xs text-zinc-500">Pilih folder proyek: file kode dibaca, field + flow + side-effect dideteksi. Riwayat git penuh lewat Tauri/CLI.</p>
                 </button>
-                <input ref={folderInputRef} type="file" className="hidden" webkitdirectory="" directory="" multiple onChange={(e) => { addFromFolder(e.target.files); e.target.value = ''; }} />
               </div>
             </>
           ) : (
           <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-3">
+                <CardTitle className="text-sm">Field baru ({fieldBaruList.length})</CardTitle>
+                <Badge className={verdictClass(previewRun.verdict)}>{verdictLabel(previewRun.verdict)}</Badge>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-xs leading-6 text-zinc-700">{fieldBaruList.map((f) => '+' + f).join(', ') || 'tidak ada field baru'}</p>
+                {dtos.length > 0 && <p className="mt-1 text-xs text-zinc-500">DTO kecek: {dtos.map(d=>`${d.name} (${d.fields.map(f=>f.name).join(', ')})`).join(' · ')}</p>}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-sm">Transaksi DB ({dbTxList.length})</CardTitle></CardHeader>
+              <CardContent>
+                <p className="font-mono text-xs leading-6 text-zinc-700">{dbTxList.join(' · ') || 'tidak ada transaksi DB baru'}</p>
+              </CardContent>
+            </Card>
+          </div>
+          {previewRun.verdict === 'BREAKING' && (
+            <p className="flex items-start gap-2 rounded-lg border border-zinc-900 bg-zinc-900 px-4 py-3 text-sm text-white">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span><strong>BREAKING</strong> — kontrak lama tidak kompatibel untuk {active.repo}, cek alasan di bawah sebelum merge.</span>
+            </p>
+          )}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <CardTitle className="text-sm">{active.repo} — {active.title}</CardTitle>
+              <Badge className={verdictClass(previewRun.verdict)}>{verdictLabel(previewRun.verdict)}</Badge>
+            </CardHeader>
+            <CardContent>
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">Alasan ({alasanList.length})</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700">
+                  {alasanList.map((r) => <li key={r} className="[overflow-wrap:anywhere]">{r}</li>)}
+                </ul>
+              </details>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle className="flex items-center gap-2 text-sm">
@@ -853,54 +1016,90 @@ export default function App() {
           </Card>
           <GroupPanel groups={detailGroups} title="Grup perubahan terhubung" note="Dari before/after yang dipilih. Snapshot contoh satu file; grup lintas file penuh dihitung CLI/Tauri dari seluruh repo." />
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <CardTitle className="text-sm">Penjaga vibe code</CardTitle>
-              <Badge className={verdictClass(previewRun.verdict)}>{previewRun.verdict}</Badge>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-md border border-zinc-200 p-3">
-                  <div className="font-medium">Field baru</div>
-                  <p className="mt-1 font-mono text-xs text-zinc-600">{[...visibleInputs.filter(f=>f.since).map(f=>'+'+f.name), ...dtos.flatMap(d=>d.added.map(f=>`+${d.name}.${f.name}`))].join(', ') || 'tidak ada field baru'}</p>
-                  {dtos.length > 0 && <p className="mt-1 text-xs text-zinc-500">DTO kecek: {dtos.map(d=>`${d.name} (${d.fields.map(f=>f.name).join(', ')})`).join(' · ')}</p>}
-                </div>
-                <div className="rounded-md border border-zinc-200 p-3">
-                  <div className="font-medium">Transaksi DB</div>
-                  <p className="mt-1 font-mono text-xs text-zinc-600">{detailGroups.flatMap(g=>g.dbTransactions).join(' · ') || 'tidak ada transaksi DB baru'}</p>
-                </div>
-              </div>
+            <CardContent className="pt-6">
               <details>
-                <summary className="cursor-pointer font-medium">Detail tambahan</summary>
-                <div className="mt-3 space-y-3">
-              <ul className="space-y-1.5">
-                {checklist.map((i) => <li key={i.label} className="flex gap-2"><span>{i.ok ? '✅' : '⚠️'}</span><span>{i.label}</span></li>)}
-              </ul>
-              <div>
-                <div className="font-medium">Blast radius</div>
-                <p className="mt-1 font-mono text-xs text-zinc-600">{previewRun.spans.map(s=>s.name).join(' → ')}</p>
-              </div>
-              <div>
-                <div className="font-medium">Test input otomatis</div>
-                <p className="mt-1 font-mono text-xs text-zinc-600">{edgeCases(visibleInputs).join(' · ')}</p>
-                <pre className="mt-2 overflow-x-auto rounded-md bg-zinc-50 p-2 font-mono text-xs">{curlExample(previewRun.spans[0]?.name, visibleInputs)}</pre>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={takeBaseline}>Ambil snapshot baseline</Button>
-                <Button variant="outline" size="sm" onClick={() => copyText(fixPrompt({ repo: active.repo, file: active.file, run: previewRun, checklist }))}>Copy prompt perbaikan untuk AI</Button>
-                <Button variant="outline" size="sm" onClick={() => copyText(commitReport({ repo: active.repo, file: active.file, run: previewRun, checklist }))}>Copy laporan commit</Button>
-              </div>
-              {baseline && <p className="text-xs text-zinc-500">Baseline {baseline.at}: {baselineChanged ? 'kode berubah sejak snapshot' : 'kode sama dengan snapshot'}.</p>}
-              {isFlutter && (
-                <div>
-                  <div className="font-medium">Flutter mendalam</div>
-                  <ul className="mt-1 space-y-1 text-xs text-zinc-600">
-                    {Object.entries(flutter).filter(([,v])=>v.after.length).map(([k,v])=>(
-                      <li key={k}><span className="font-mono">{k}</span>: {v.after.join(', ')}{v.added.length ? ` · baru: ${v.added.join(', ')}` : ''}{v.removed.length ? ` · hilang: ${v.removed.join(', ')}` : ''}</li>
-                    ))}
-                  </ul>
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold">
+                  Penjaga vibe code
+                  <Badge className={verdictClass(previewRun.verdict)}>{verdictLabel(previewRun.verdict)}</Badge>
+                  <span className="text-xs font-normal text-zinc-500">
+                    {checklist.filter((i) => !i.ok).length} checklist bermasalah · 10 tahap, klik untuk membuka
+                  </span>
+                </summary>
+                <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Tahap penjaga vibe code">
+                  {[[1,'Watch'],[2,'Checklist'],[3,'Prompt AI'],[4,'Baseline'],[5,'Blast radius'],[6,'Test + curl'],[7,'Berbahaya'],[8,'Laporan commit'],[9,'Riwayat'],[10,'Mode fokus']].map(([n, label]) => (
+                    <Button key={n} variant={vibeTab === n ? 'default' : 'outline'} size="sm" onClick={() => setVibeTab(n)}>
+                      {n} {label}
+                    </Button>
+                  ))}
                 </div>
-              )}
-              {history.length > 0 && <p className="text-xs text-zinc-500">Riwayat validasi: {history.slice(0,5).map(h=>`${h.repo} ${h.verdict}`).join(' · ')}</p>}
+                <div className="mt-3 space-y-3 text-sm">
+                  {vibeTab === 1 && (
+                    <div>
+                      <p className="text-zinc-600">Pantau folder otomatis, perubahan langsung discan ulang.</p>
+                      <Button variant="outline" size="sm" className="mt-2" onClick={watchFolder}>{watching ? `Watch folder aktif: ${watching}` : 'Watch folder otomatis'}</Button>
+                    </div>
+                  )}
+                  {vibeTab === 2 && (
+                    <ul className="space-y-1.5">
+                      {checklist.map((i) => <li key={i.label} className="flex gap-2"><span>{i.ok ? '✅' : '⚠️'}</span><span>{i.label}</span></li>)}
+                    </ul>
+                  )}
+                  {vibeTab === 3 && (
+                    <div>
+                      <p className="text-zinc-600">Prompt siap tempel untuk AI memperbaiki temuan checklist.</p>
+                      <Button variant="outline" size="sm" className="mt-2" onClick={() => copyText(fixPrompt({ repo: active.repo, file: active.file, run: previewRun, checklist }))}>Copy prompt perbaikan untuk AI</Button>
+                    </div>
+                  )}
+                  {vibeTab === 4 && (
+                    <div>
+                      <Button variant="outline" size="sm" onClick={takeBaseline}>Ambil snapshot baseline</Button>
+                      {baseline && <p className="mt-2 text-xs text-zinc-500">Baseline {baseline.at}: {baselineChanged ? 'kode berubah sejak snapshot' : 'kode sama dengan snapshot'}.</p>}
+                    </div>
+                  )}
+                  {vibeTab === 5 && (
+                    <p className="font-mono text-xs leading-6 text-zinc-600">{previewRun.spans.map((sp) => spanDisplayName(sp)).join(' → ')}</p>
+                  )}
+                  {vibeTab === 6 && (
+                    <div className="space-y-3">
+                      <p className="font-mono text-xs text-zinc-600">{edgeCases(visibleInputs).join(' · ')}</p>
+                      <pre className="overflow-x-auto rounded-md bg-zinc-50 p-2 font-mono text-xs">{curlExample(previewRun.spans[0]?.name, visibleInputs)}</pre>
+                      {isFlutter && (
+                        <div>
+                          <div className="font-medium">Flutter mendalam</div>
+                          <ul className="mt-1 space-y-1 text-xs text-zinc-600">
+                            {Object.entries(flutter).filter(([,v])=>v.after.length).map(([k,v])=>(
+                              <li key={k}><span className="font-mono">{k}</span>: {v.after.join(', ')}{v.added.length ? ` · baru: ${v.added.join(', ')}` : ''}{v.removed.length ? ` · hilang: ${v.removed.join(', ')}` : ''}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {vibeTab === 7 && (
+                    <ul className="space-y-1.5">
+                      {checklist.filter((i) => !i.ok).length === 0 && <li>Tidak ada perubahan berbahaya terdeteksi.</li>}
+                      {checklist.filter((i) => !i.ok).map((i) => <li key={i.label} className="flex gap-2"><span>⚠️</span><span>{i.label}</span></li>)}
+                      {dbTxList.map((t) => <li key={t} className="font-mono text-xs">Transaksi DB baru: {t}</li>)}
+                    </ul>
+                  )}
+                  {vibeTab === 8 && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" onClick={() => copyText(commitReport({ repo: active.repo, file: active.file, run: previewRun, checklist }))}>Copy laporan commit</Button>
+                      <Button variant="outline" size="sm" onClick={() => copyText(reportMarkdown())}>Salin laporan</Button>
+                      <Button variant="outline" size="sm" onClick={downloadReport}>Unduh .md</Button>
+                    </div>
+                  )}
+                  {vibeTab === 9 && (
+                    <p className="text-xs text-zinc-600">{history.length ? history.slice(0, 10).map((h) => `${h.repo} · ${verdictLabel(h.verdict)} · ${h.at}`).join(' · ') : 'Belum ada riwayat validasi. Tekan Execute untuk mencatat.'}</p>
+                  )}
+                  {vibeTab === 10 && (
+                    <div>
+                      <p className="text-zinc-600">Mode fokus hanya menampilkan repository PERLU REVIEW / BREAKING di Beranda.</p>
+                      <Button variant={focusMode ? 'default' : 'outline'} size="sm" className="mt-2" onClick={() => setFocusMode((v) => !v)}>
+                        Mode fokus: {focusMode ? 'aktif' : 'nonaktif'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </details>
             </CardContent>
@@ -1024,7 +1223,7 @@ export default function App() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between gap-3">
                   <CardTitle className="text-sm">Trace — span waterfall</CardTitle>
-                  <Badge className={verdictClass(result.data.verdict)}>{result.data.verdict}</Badge>
+                  <Badge className={verdictClass(result.data.verdict)}>{verdictLabel(result.data.verdict)}</Badge>
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
@@ -1069,7 +1268,7 @@ export default function App() {
                   <CardTitle className="text-sm">
                     Response{result.data.response.status ? ` — HTTP ${result.data.response.status}` : ''}
                   </CardTitle>
-                  <Badge className={verdictClass(result.data.verdict)}>{result.data.verdict}</Badge>
+                  <Badge className={verdictClass(result.data.verdict)}>{verdictLabel(result.data.verdict)}</Badge>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">
@@ -1095,11 +1294,29 @@ export default function App() {
                   </div>
                 </CardContent>
               </Card>
+
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Detail perubahan</CardTitle></CardHeader>
+                <CardContent>
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium">Detail perubahan ({alasanList.length})</summary>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700">
+                      {alasanList.map((r) => <li key={r} className="[overflow-wrap:anywhere]">{r}</li>)}
+                    </ul>
+                    <p className="mt-3 font-mono text-xs leading-6 text-zinc-600">
+                      Field baru: {fieldBaruList.map((f) => '+' + f).join(', ') || 'tidak ada'} ·
+                      Transaksi DB: {dbTxList.join(' · ') || 'tidak ada'} ·
+                      Span: {result.data.spans.map((sp) => `${spanDisplayName(sp)}${spanStatus(sp) ? ` ${spanStatus(sp)}` : ''}`).join(' → ')}
+                    </p>
+                  </details>
+                </CardContent>
+              </Card>
             </>
           )}
           </>
           )}
         </div>
+        <input ref={folderInputRef} type="file" className="hidden" webkitdirectory="" directory="" multiple onChange={(e) => { addFromFolder(e.target.files); e.target.value = ''; }} />
       </main>
     </div>
   );

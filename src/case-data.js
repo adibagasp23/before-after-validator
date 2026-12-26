@@ -705,7 +705,7 @@ export const CASES = [
       '// modules/order.js TIDAK berubah: return total - hitungDiskon(total, persen);\n',
     inputs: [
       { name: 'total', type: 'number', def: 200000 },
-      { name: 'persen', type: 'number', def: 15 },
+      { name: 'persen', type: 'number', def: 10 },
       { name: 'kodePromo', type: 'text', def: 'HEMAT', since: 'develop' },
     ],
     // 12 span seperti sidebar: subtree core muncul di bawah tiap pemanggil
