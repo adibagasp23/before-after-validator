@@ -103,3 +103,19 @@ test('callee berantai aman siklus dan berhenti di daun', () => {
     ['helperTerakhir', 3, false, true],
   ]);
 });
+
+test('case-core-modul HEAD->working tree: grup invoice + INSERT/DELETE, bukan kosong', async () => {
+  const fs = await import('node:fs');
+  const r = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const groups = groupsFromFiles({
+    'api.js': { after: r('./cases/case-core-modul/api.js') },
+    'core/pricing.js': { before: r('./cases/case-core-modul/core/pricing.before.js'), after: r('./cases/case-core-modul/core/pricing.js') },
+    'modules/order.js': { after: r('./cases/case-core-modul/modules/order.js') },
+    'modules/promo.js': { after: r('./cases/case-core-modul/modules/promo.js') },
+    'modules/invoice.js': { after: r('./cases/case-core-modul/modules/invoice.js') },
+  });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].title, 'POST /api/invoice');
+  assert.deepEqual(groups[0].dbTransactions, ['INSERT log_diskon', 'DELETE kupon']);
+  assert.deepEqual(groups[0].impactedFunctions.map((f) => f.name), ['buatOrder', 'buatPromo', 'buatInvoice']);
+});

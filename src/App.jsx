@@ -26,6 +26,12 @@ import jsBefore from '../cases/case-vibe-code/src/transaksi.before.js?raw';
 import jsAfter from '../cases/case-vibe-code/src/transaksi.js?raw';
 import tsBefore from '../cases/case-typescript/src/checkout.before.ts?raw';
 import tsAfter from '../cases/case-typescript/src/checkout.ts?raw';
+import corePricingBefore from '../cases/case-core-modul/core/pricing.before.js?raw';
+import corePricingAfter from '../cases/case-core-modul/core/pricing.js?raw';
+import coreApi from '../cases/case-core-modul/api.js?raw';
+import coreOrder from '../cases/case-core-modul/modules/order.js?raw';
+import corePromo from '../cases/case-core-modul/modules/promo.js?raw';
+import coreInvoice from '../cases/case-core-modul/modules/invoice.js?raw';
 import mfRoutes from '../cases/case-multi-flow/api/routes.js?raw';
 import mfPricingBefore from '../cases/case-multi-flow/core/pricing.before.js?raw';
 import mfPricingAfter from '../cases/case-multi-flow/core/pricing.js?raw';
@@ -57,6 +63,7 @@ const CODE = {
   'case-dart': [dartBefore, dartAfter],
   'case-vibe-code': [jsBefore, jsAfter],
   'case-typescript': [tsBefore, tsAfter],
+  'case-core-modul': [corePricingBefore, corePricingAfter],
 };
 
 // Isi file per branch: master = *.before.*, develop = tahap tengah,
@@ -343,7 +350,7 @@ function GroupPanel({ groups, title, note }) {
                         </div>
                       )}
                       {warn && (
-                        <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        <p className="flex items-start gap-2 break-words rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 [overflow-wrap:anywhere]">
                           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{warn.message}
                         </p>
                       )}
@@ -405,7 +412,15 @@ export default function App() {
   const flutter = flutterDiff(codeBefore, codeAfter);
   const dtos = dtoDiff(codeBefore, codeAfter);
   const detailGroups = useMemo(() => {
-    const groups = groupsFromFiles({ [active.file.split(' ')[0]]: { before: codeBefore, after: codeAfter } });
+    const groups = active.id === 'case-core-modul'
+      ? groupsFromFiles({
+          'api.js': { after: coreApi },
+          'core/pricing.js': { before: codeBefore, after: codeAfter },
+          'modules/order.js': { after: coreOrder },
+          'modules/promo.js': { after: corePromo },
+          'modules/invoice.js': { after: coreInvoice },
+        })
+      : groupsFromFiles({ [active.file.split(' ')[0]]: { before: codeBefore, after: codeAfter } });
     const entry = previewRun.spans.find((sp) => sp.kind === 'endpoint');
     if (entry && groups.length === 1 && !groups[0].connected) {
       groups[0].title = entry.name.replace(/\s*\(.*\)$/, '');
@@ -609,7 +624,7 @@ export default function App() {
               <TechIcons caseId={active.id} size={16} />
             </div>
           )}
-          <span className="ml-auto hidden shrink-0 font-mono text-xs text-zinc-500 sm:block">
+          <span title={`${active.repo}/${active.file}`} className="ml-auto hidden min-w-0 truncate font-mono text-xs text-zinc-500 sm:block">
             {active.repo}/{active.file}
           </span>
         </header>
@@ -672,7 +687,7 @@ export default function App() {
                 <GitBranch className="h-4 w-4" aria-hidden />
                 Branch / id commit yang dibandingkan
               </CardTitle>
-              <span className="shrink-0 font-mono text-xs text-zinc-500">{active.file}</span>
+              <span title={active.file} className="min-w-0 truncate font-mono text-xs text-zinc-500">{active.file}</span>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -724,7 +739,7 @@ export default function App() {
                 <code className="font-mono text-xs text-zinc-500">{diffCommand}</code>
               </div>
               {(sameBranch || identicalCode) && (
-                <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <p className="flex items-start gap-2 break-words rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 [overflow-wrap:anywhere]">
                   <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                   {sameBranch
                     ? 'Before dan after sama — tidak ada diff, worktree bersih.'
@@ -788,7 +803,7 @@ export default function App() {
                 </div>
                 <div className="rounded-md border border-zinc-200 p-3">
                   <div className="font-medium">Transaksi DB</div>
-                  <p className="mt-1 font-mono text-xs text-zinc-600">{previewRun.spans.filter(sp=>/INSERT|UPDATE|DELETE/.test(sp.name)).map(sp=>sp.name).join(' · ') || 'tidak ada transaksi DB baru'}</p>
+                  <p className="mt-1 font-mono text-xs text-zinc-600">{detailGroups.flatMap(g=>g.dbTransactions).join(' · ') || 'tidak ada transaksi DB baru'}</p>
                 </div>
               </div>
               <details>
@@ -910,7 +925,7 @@ export default function App() {
                       <tbody className="font-mono text-[13px]">
                         <tr className="border-b border-zinc-100">
                           <td className="py-1.5 pr-3 text-zinc-500">{identicalCode ? '—' : 'M'}</td>
-                          <td className="py-1.5">{active.file}</td>
+                          <td title={active.file} className="max-w-[320px] truncate py-1.5">{active.file}</td>
                           <td className="py-1.5 text-zinc-500">
                             {identicalCode
                               ? 'worktree bersih — tidak ada diff'
@@ -984,7 +999,7 @@ export default function App() {
                 <CardContent className="space-y-3">
                   <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">
                     {result.data.reasons.map((r) => (
-                      <li key={r}>{r}</li>
+                      <li key={r} className="[overflow-wrap:anywhere]">{r}</li>
                     ))}
                   </ul>
                   <div className="overflow-x-auto rounded-md border border-zinc-200">
@@ -995,7 +1010,7 @@ export default function App() {
                             <div className="border-b border-zinc-100 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                               {label}
                             </div>
-                            <pre className="overflow-x-auto p-3 font-mono text-xs leading-5 text-zinc-800">
+                            <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-5 text-zinc-800">
                               {JSON.stringify(body, null, 2)}
                             </pre>
                           </div>
